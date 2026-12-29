@@ -1,9 +1,11 @@
+// ==========================================
 let express = require('express');
-let app = express();
-
+const cors = require('cors');
+const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 require('dotenv').config();
-const cors = require('cors');
+//============================================
+let app = express();
 
 const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -12,13 +14,16 @@ const pool = new Pool({
 
 app.use(cors());
 app.use(express.json());
-
+// =============================================
+// Routes ======================================
+// =============================================
 app.post('/signup', async (req, res) => {
     const { username, password } = req.body;
     try {
+        const hash = await bcrypt.hash(password, 12);
         const result = await pool.query(
             'INSERT INTO abc_users (username, password) VALUES ($1, $2) RETURNING id, username',
-            [username, password]
+            [username, hash]
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
