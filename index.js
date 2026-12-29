@@ -37,14 +37,23 @@ app.post('/signup', async (req, res) => {
 app.post('/login', async (req, res) => {
     const { username, password } = req.body;
     try {
-        const result = await pool.query(
-            'SELECT id, username FROM abc_users WHERE username = $1 AND password = $2',
-            [username, password]
+         const result = await pool.query(
+        "SELECT id, username, password FROM abc_users WHERE username = $1",
+        [username],
         );
+
         if (result.rows.length === 0) {
-            return res.status(401).json({ error: 'Invalid username or password' });
+            return res.status(401).json({ error: "Invalid username or password" });
         }
-        res.json(result.rows[0]);
+
+        const user = result.rows[0];
+        const valid = await bcrypt.compare(password, user.password); // The second argument is a properity in first object in rows array it is hashed already, this compare method will return boolean 
+
+        if (!valid) {
+            return res.status(401).json({ error: "Invalid username or password" }); // Here we comare the password and we tell the user about his username Hahahaha 
+        }
+
+        res.json({ id: user.id, username: user.username }); // I only return the id and user name not his password 
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Something went wrong' });
