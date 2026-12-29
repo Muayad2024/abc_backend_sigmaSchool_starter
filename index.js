@@ -8,18 +8,20 @@ require('dotenv').config();
 let app = express();
 
 const pool = new Pool({
-    connectionString: process.env.DATABASE_URL,
-    ssl: { rejectUnauthorized: false },
+    connectionString: process.env.DATABASE_URL
 });
 
 app.use(cors());
 app.use(express.json());
+
+console.log('DB URL loaded?', !!process.env.DATABASE_URL);
 // =============================================
 // Routes ======================================
 // =============================================
 app.post('/signup', async (req, res) => {
     const { username, password } = req.body;
     try {
+
         const hash = await bcrypt.hash(password, 12);
         const result = await pool.query(
             'INSERT INTO abc_users (username, password) VALUES ($1, $2) RETURNING id, username',
