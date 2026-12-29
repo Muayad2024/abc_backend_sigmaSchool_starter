@@ -1,9 +1,30 @@
 {
+  "name": "abc_backend_sigmaschool_starter",
+  "version": "1.0.0",
+  "description": "1. Ensure you create the .env file with your Pooled connection link\r  ```\r DATABASE_URL=postgresql://postgres.c...\r  ```",
+  "homepage": "https://github.com/Muayad2024/abc_backend_sigmaSchool_starter#readme",
+  "bugs": {
+    "url": "https://github.com/Muayad2024/abc_backend_sigmaSchool_starter/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Muayad2024/abc_backend_sigmaSchool_starter.git"
+  },
+  "license": "MIT",
+  "author": "",
+  "type": "commonjs",
+  "main": "server.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
     "pg": "^8.22.0"
-  }
+  },
+  "devDependencies": {}
 }

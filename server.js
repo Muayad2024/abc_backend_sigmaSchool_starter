@@ -42,7 +42,7 @@ app.post('/login', async (req, res) => {
         [username],
         );
 
-        if (result.rows.length === 0) {
+        if (result.rows.length === 0) { // Here we check the user name put talk about the password to make the user confuse?!
             return res.status(401).json({ error: "Invalid username or password" });
         }
 
