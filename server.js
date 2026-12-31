@@ -4,6 +4,7 @@ const cors = require('cors');
 const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 require('dotenv').config();
+const jwt = require('jsonwebtoken');
 //============================================
 let app = express();
 
@@ -53,7 +54,14 @@ app.post('/login', async (req, res) => {
             return res.status(401).json({ error: "Invalid username or password" }); // Here we comare the password and we tell the user about his username Hahahaha 
         }
 
-        res.json({ id: user.id, username: user.username }); // I only return the id and user name not his password 
+        const token = jwt.sign(   // JSON web token is waiting 15 min without asking for relogin, sign has three arguments (object, string, object)
+            { userId: user.id, username: user.username },
+            process.env.JWT_SECRET, 
+            { expiresIn: "15m" }
+            );
+
+        res.json({ token });
+
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Something went wrong' });
