@@ -1,10 +1,9 @@
 // ==========================================
 let express = require('express');
 const cors = require('cors');
-const bcrypt = require('bcrypt');
 const { Pool } = require('pg');
 require('dotenv').config();
-const jwt = require('jsonwebtoken');
+const {supabase} = require('./supabaseClient');
 //============================================
 let app = express();
 
@@ -15,95 +14,57 @@ const pool = new Pool({
 app.use(cors());
 app.use(express.json());
 
-console.log('DB URL loaded?', !!process.env.DATABASE_URL);
+
+
+
 // =============================================
 // Routes ======================================
 // =============================================
-app.post('/signup', async (req, res) => {
-    const { username, password } = req.body;
-    try {
 
-        const hash = await bcrypt.hash(password, 12);
-        const result = await pool.query(
-            'INSERT INTO abc_users (username, password) VALUES ($1, $2) RETURNING id, username',
-            [username, hash]
-        );
-        res.status(201).json(result.rows[0]);
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Something went wrong' });
+app.post("/auth/signup", async (req, res) => {
+  const { email, password } = req.body;
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) {
+    if (error.message.includes("already registered")) {
+      return res.status(409).json({ error: "Email already in use" });
     }
-});
-
-app.post('/login', async (req, res) => {
-    const { username, password } = req.body;
-    try {
-         const result = await pool.query(
-        "SELECT id, username, password role FROM abc_users WHERE username = $1",
-        [username],
-        );
-
-        if (result.rows.length === 0) { // Here we check the user name put talk about the password to make the user confuse?!
-            return res.status(401).json({ error: "Invalid username or password" });
-        }
-
-        const user = result.rows[0];
-        const valid = await bcrypt.compare(password, user.password); // The second argument is a properity in first object in rows array it is hashed already, this compare method will return boolean, the method will hash the password and it will add salt to it before comparing 
-
-        if (!valid) {
-            return res.status(401).json({ error: "Invalid username or password" }); // Here we comare the password and we tell the user about his username Hahahaha 
-        }
-
-        const accessToken = jwt.sign(
-            { userId: user.id, username: user.username, role: user.role},
-            process.env.JWT_SECRET,
-            { expiresIn: '15m' }
-            );
-            const refreshToken = jwt.sign(
-            { userId: user.id, username: user.username, role: user.role},
-            process.env.JWT_REFRESH_SECRET,
-            { expiresIn: '7d' }
-            );
-            res.json({ accessToken, refreshToken });
-
-    } catch (err) {
-        console.error(err);
-        res.status(500).json({ error: 'Something went wrong' });
-    }
-});
-
-
-app.post('/refresh', (req, res) => {
-  const { refreshToken } = req.body;
-  if (!refreshToken) {
-    return res.status(401).json({ error: 'Missing refresh token' });
+    return res.status(400).json({ error: error.message });
   }
-  jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, (err, decoded) => {
-    if (err) {
-      return res.status(401).json({ error: 'Invalid or expired refresh token' });
-    }
-    const accessToken = jwt.sign(
-      { userId: decoded.userId, username: decoded.username },
-      process.env.JWT_SECRET,
-      { expiresIn: '15m' }
-    );
-    res.json({ accessToken });
-  });
+  res.status(201).json({ user: data.user });
 });
 
-function verifyToken(req, res, next) {
+
+app.post("/auth/login", async (req, res) => {
+  const { email, password } = req.body;
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) {
+    return res.status(401).json({ error: error.message });
+  }
+  res.json({ session: data.session });
+});
+
+
+
+async function verifySupabaseSession(req, res, next) {
   const auth = req.headers.authorization;
   if (!auth) return res.status(401).end();
-  const token = auth.split(' ')[1];
-  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
-    if (err) return res.status(401).end();
-    req.user = decoded;
-    next();
-  });
+
+  const token = auth.split(" ")[1];
+  const { data, error } = await supabase.auth.getUser(token);
+
+  if (error || !data.user) return res.status(401).end();
+
+  req.user = {
+    userId: data.user.id,
+    email: data.user.email,
+    role: data.user.app_metadata?.role || "user",
+  };
+
+  next();
 }
 
-app.get('/whoami', verifyToken, (req, res) => {
-  res.json({ userId: req.user.userId, username: req.user.username });
+app.get('/whoami', verifySupabaseSession, (req, res) => {
+  res.json({ userId: req.user.userId, email: req.user.email, role: req.user.role});
 });
 
 function requireRole(role) {
@@ -129,7 +90,7 @@ app.get('/abc_posts', async (req, res) => {
     }
 });
 
-app.post('/abc_posts', verifyToken, async (req, res) => {
+app.post('/abc_posts', verifySupabaseSession, async (req, res) => {
     const { title, content} = req.body;
     try {
         const result = await pool.query(
@@ -143,7 +104,7 @@ app.post('/abc_posts', verifyToken, async (req, res) => {
     }
 });
 
-app.patch('/abc_posts/:id', verifyToken, async (req, res) => {
+app.patch('/abc_posts/:id', verifySupabaseSession, async (req, res) => {
   const { title, content } = req.body;
   try {
     const result = await pool.query(
@@ -161,7 +122,7 @@ app.patch('/abc_posts/:id', verifyToken, async (req, res) => {
   }
 });
 
-app.delete('/abc_posts/:id', verifyToken, async (req, res) => {
+app.delete('/abc_posts/:id', verifySupabaseSession, async (req, res) => {
   try {
     const result = await pool.query(
       'DELETE FROM abc_posts WHERE id = $1 AND user_id = $2 RETURNING *',
@@ -180,7 +141,7 @@ app.delete('/abc_posts/:id', verifyToken, async (req, res) => {
 
 app.delete(
   "/posts/:id/force",
-  verifyToken,
+  verifySupabaseSession,
   requireRole("admin"),
   async (req, res) => {
     try {
@@ -199,6 +160,7 @@ app.delete(
 app.use((req, res) => {
     res.status(404).json({ error: 'Route not found' });
 });
+
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
