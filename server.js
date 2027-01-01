@@ -48,7 +48,7 @@ app.post('/login', async (req, res) => {
         }
 
         const user = result.rows[0];
-        const valid = await bcrypt.compare(password, user.password); // The second argument is a properity in first object in rows array it is hashed already, this compare method will return boolean 
+        const valid = await bcrypt.compare(password, user.password); // The second argument is a properity in first object in rows array it is hashed already, this compare method will return boolean, the method will hash the password and it will add salt to it before comparing 
 
         if (!valid) {
             return res.status(401).json({ error: "Invalid username or password" }); // Here we comare the password and we tell the user about his username Hahahaha 
