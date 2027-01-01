@@ -39,7 +39,7 @@ app.post('/login', async (req, res) => {
     const { username, password } = req.body;
     try {
          const result = await pool.query(
-        "SELECT id, username, password FROM abc_users WHERE username = $1",
+        "SELECT id, username, password role FROM abc_users WHERE username = $1",
         [username],
         );
 
@@ -54,19 +54,66 @@ app.post('/login', async (req, res) => {
             return res.status(401).json({ error: "Invalid username or password" }); // Here we comare the password and we tell the user about his username Hahahaha 
         }
 
-        const token = jwt.sign(   // JSON web token is waiting 15 min without asking for relogin, sign has three arguments (object, string, object)
-            { userId: user.id, username: user.username },
-            process.env.JWT_SECRET, 
-            { expiresIn: "15m" }
+        const accessToken = jwt.sign(
+            { userId: user.id, username: user.username, role: user.role},
+            process.env.JWT_SECRET,
+            { expiresIn: '15m' }
             );
-
-        res.json({ token });
+            const refreshToken = jwt.sign(
+            { userId: user.id, username: user.username, role: user.role},
+            process.env.JWT_REFRESH_SECRET,
+            { expiresIn: '7d' }
+            );
+            res.json({ accessToken, refreshToken });
 
     } catch (err) {
         console.error(err);
         res.status(500).json({ error: 'Something went wrong' });
     }
 });
+
+
+app.post('/refresh', (req, res) => {
+  const { refreshToken } = req.body;
+  if (!refreshToken) {
+    return res.status(401).json({ error: 'Missing refresh token' });
+  }
+  jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET, (err, decoded) => {
+    if (err) {
+      return res.status(401).json({ error: 'Invalid or expired refresh token' });
+    }
+    const accessToken = jwt.sign(
+      { userId: decoded.userId, username: decoded.username },
+      process.env.JWT_SECRET,
+      { expiresIn: '15m' }
+    );
+    res.json({ accessToken });
+  });
+});
+
+function verifyToken(req, res, next) {
+  const auth = req.headers.authorization;
+  if (!auth) return res.status(401).end();
+  const token = auth.split(' ')[1];
+  jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+    if (err) return res.status(401).end();
+    req.user = decoded;
+    next();
+  });
+}
+
+app.get('/whoami', verifyToken, (req, res) => {
+  res.json({ userId: req.user.userId, username: req.user.username });
+});
+
+function requireRole(role) {
+  return (req, res, next) => {
+    if (req.user.role !== role) {
+      return res.status(403).end();
+    }
+    next();
+  };
+}
 
 app.get('/abc_posts', async (req, res) => {
     try {
@@ -82,12 +129,12 @@ app.get('/abc_posts', async (req, res) => {
     }
 });
 
-app.post('/abc_posts', async (req, res) => {
-    const { title, content, user_id } = req.body;
+app.post('/abc_posts', verifyToken, async (req, res) => {
+    const { title, content} = req.body;
     try {
         const result = await pool.query(
             'INSERT INTO abc_posts (title, content, user_id) VALUES ($1, $2, $3) RETURNING *',
-            [title, content, user_id]
+            [title, content, req.user.userId]
         );
         res.status(201).json(result.rows[0]);
     } catch (err) {
@@ -96,7 +143,7 @@ app.post('/abc_posts', async (req, res) => {
     }
 });
 
-app.patch('/abc_posts/:id', async (req, res) => {
+app.patch('/abc_posts/:id', verifyToken, async (req, res) => {
   const { title, content } = req.body;
   try {
     const result = await pool.query(
@@ -114,7 +161,7 @@ app.patch('/abc_posts/:id', async (req, res) => {
   }
 });
 
-app.delete('/abc_posts/:id', async (req, res) => {
+app.delete('/abc_posts/:id', verifyToken, async (req, res) => {
   try {
     const result = await pool.query(
       'DELETE FROM abc_posts WHERE id = $1 AND user_id = $2 RETURNING *',
@@ -129,6 +176,25 @@ app.delete('/abc_posts/:id', async (req, res) => {
     res.status(500).json({ error: 'Something went wrong' });
   }
 });
+
+
+app.delete(
+  "/posts/:id/force",
+  verifyToken,
+  requireRole("admin"),
+  async (req, res) => {
+    try {
+      const result = await pool.query(
+        "DELETE FROM abc_posts WHERE id = $1 RETURNING *",
+        [req.params.id],
+      );
+      res.json({ deleted: result.rows[0] });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: "Something went wrong" });
+    }
+  },
+);
 
 app.use((req, res) => {
     res.status(404).json({ error: 'Route not found' });
